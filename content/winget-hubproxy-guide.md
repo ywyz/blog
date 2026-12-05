@@ -101,6 +101,28 @@ winget show --id PuTTY.PuTTY -e --version 0.83.0.0 --architecture x64 --source h
 
 同一个软件的不同版本或架构也可能使用不同地址。服务只给规则允许、能原样传输的安装器加代理前缀，保留清单里的官方 SHA256，WinGet 会在下载时校验。Microsoft Store 应用使用单独的 `msstore` 源；安装器启动后自行下载的组件使用安装器自己的网络设置。[查看这两个安装器的 Windows 公网验收记录](https://github.com/ywyz/hubproxy/actions/runs/47447808402)
 
+## 站点管理员如何选择要加速的安装包
+
+每台电脑注册软件源后，就能使用站点已经配置好的下载线路。只有要为某个安装包开通加速时，才需要站点管理员操作。[打开 WinGet 安装器管理页](https://github.ywyz.tech/admin/winget)
+
+登录管理员账户，搜索包 ID，再从“版本”菜单选择要处理的版本。每个复选框对应一个下载文件，旁边列有语言、架构、原始 URL 和官方 SHA256。下面是两个例子。
+
+| 搜索的包 ID | 版本 | 勾选的文件 |
+| --- | --- | --- |
+| `ScooterSoftware.BeyondCompare.5` | `5.2.8.33052` | 只选 `zh-CN` 的 `BCompare-zh-5.2.8.33052.exe`，英文安装包保持未选。 |
+| `GPSoftware.DirectoryOpus` | `13.24` | 选择来自 `cdn.gpsoft.com.au` 的 `DOpusInstall-13.24.exe`。 |
+
+核对后点“保存选择”。在“已保存的选择”中可以重新打开该版本，取消某个文件后保存，或点“撤销”清除该版本的全部手动选择。共用同一 URL 和 SHA256 的语言或架构会一起生效。如果新版换了地址或哈希，需要为新文件再选一次。
+
+**下载超过 2 GiB 的文件。** 本站默认的匿名下载门槛是 2 GiB。在本机 Chrome 或 Edge 登录后，把允许的 HubProxy 下载链接放进同一个浏览器配置文件的新标签页，就可以下载大文件。管理员已经登录管理页时可直接打开下载链接；普通下载账户也可以在账户页登录。PowerShell 里的 `winget` 不共享浏览器的登录 Cookie。[打开账户页](https://github.ywyz.tech/login)
+
+如果要在 PowerShell 手动下载大文件，可以让 `curl.exe` 单独验证身份。下面会把 Whisper 模型保存为当前目录下的 `model.safetensors`。只在确实要下载这个模型时运行。输入自己的本站用户名，等 curl 提示后再输入密码。不要把密码或 Cookie 写入命令或分享给别人。
+
+```powershell
+$account = Read-Host '本站用户名'
+curl.exe --fail --user "$account" --output model.safetensors 'https://github.ywyz.tech/https://huggingface.co/openai/whisper-large-v3/resolve/main/model.safetensors'
+```
+
 ## 遇到问题时从哪里查
 
 - **能搜到软件，升级列表里却没有它。** 先用 `winget list --id jqlang.jq -e` 查看本机识别出的版本，再用上面的 `show --versions` 核对目录。如果已经是最新版，就没有更新可列。手动解压的软件也可能缺少 WinGet 匹配所需的安装记录。
