@@ -3,7 +3,7 @@ Date: 2026-12-05 08:32
 Slug: winget-hubproxy-guide
 Category: 技术
 Tags: Windows, WinGet, HubProxy
-Summary: 每台电脑注册一次 HubProxy 软件源，用 jq 练习搜索、下载和安装，再查看这台电脑有哪些软件可以升级。
+Summary: 在 Windows 上注册 HubProxy 软件源、安装和升级软件，管理安装器白名单，并用 curl 或 wget 下载普通文件、认证下载大文件和断点续传。
 
 假设家里的 Windows 电脑装了 jq，另一台只装了 PuTTY。两台都可以用同一个软件目录，到了升级这一步，WinGet 会分别查看每台电脑装了什么。下面用 jq 走一遍，从添加软件源一直到检查更新。
 
@@ -105,23 +105,70 @@ winget show --id PuTTY.PuTTY -e --version 0.83.0.0 --architecture x64 --source h
 
 每台电脑注册软件源后，就能使用站点已经配置好的下载线路。只有要为某个安装包开通加速时，才需要站点管理员操作。[打开 WinGet 安装器管理页](https://github.ywyz.tech/admin/winget)
 
-登录管理员账户，搜索包 ID，再从“版本”菜单选择要处理的版本。每个复选框对应一个下载文件，旁边列有语言、架构、原始 URL 和官方 SHA256。下面是两个例子。
+在网页上登录本站管理员账户，在“查询软件”里输入软件名（如 `Beyond Compare`）或下表的包 ID，然后点“搜索”。点击匹配的软件，从“版本”菜单选定版本，再勾选需要加速的安装文件。每个复选框旁边列有语言、架构、原始 URL 和官方 SHA256。
 
 | 搜索的包 ID | 版本 | 勾选的文件 |
 | --- | --- | --- |
 | `ScooterSoftware.BeyondCompare.5` | `5.2.8.33052` | 只选 `zh-CN` 的 `BCompare-zh-5.2.8.33052.exe`，英文安装包保持未选。 |
 | `GPSoftware.DirectoryOpus` | `13.24` | 选择来自 `cdn.gpsoft.com.au` 的 `DOpusInstall-13.24.exe`。 |
 
-核对后点“保存选择”。在“已保存的选择”中可以重新打开该版本，取消某个文件后保存，或点“撤销”清除该版本的全部手动选择。共用同一 URL 和 SHA256 的语言或架构会一起生效。如果新版换了地址或哈希，需要为新文件再选一次。
+核对后点“保存选择”，设置立即生效。WinGet 下次请求该版本的安装清单时，选中的文件就会使用 HubProxy 下载地址。选择保存在服务端，重启 HubProxy 后仍会保留。共用同一 URL 和 SHA256 的语言或架构会一起生效。如果新版换了地址或哈希，需要为新文件再选一次。
 
-**下载超过 2 GiB 的文件。** 本站默认的匿名下载门槛是 2 GiB。在本机 Chrome 或 Edge 登录后，把允许的 HubProxy 下载链接放进同一个浏览器配置文件的新标签页，就可以下载大文件。管理员已经登录管理页时可直接打开下载链接；普通下载账户也可以在账户页登录。PowerShell 里的 `winget` 不共享浏览器的登录 Cookie。[打开账户页](https://github.ywyz.tech/login)
+要停用某个文件的手动加速，在“已保存的选择”中打开对应版本，取消勾选后再次保存。也可以点该版本旁的“撤销”，一次清除这一版本的全部手动选择。如果其他已保存的版本也选了同一文件，或原有规则已允许该地址，这个文件仍可能走代理。
 
-如果要在 PowerShell 手动下载大文件，可以让 `curl.exe` 单独验证身份。下面会把 Whisper 模型保存为当前目录下的 `model.safetensors`。只在确实要下载这个模型时运行。输入自己的本站用户名，等 curl 提示后再输入密码。不要把密码或 Cookie 写入命令或分享给别人。
+## 用 curl 或 wget 把普通文件保存到本地
+
+只想拿到安装文件时，也可以把 `winget show` 里看到的 HubProxy 下载链接交给命令行工具。用 jq 1.8.2 的 Windows x64 文件试一次。这个公开文件无需登录，两种方法任选一种。
+
+**Windows PowerShell。** 下面用 `curl.exe` 把文件保存到当前 Windows 用户主目录的 `Downloads\HubProxy\jq-1.8.2\jq-windows-amd64.exe`。
 
 ```powershell
-$account = Read-Host '本站用户名'
-curl.exe --fail --user "$account" --output model.safetensors 'https://github.ywyz.tech/https://huggingface.co/openai/whisper-large-v3/resolve/main/model.safetensors'
+$dir = Join-Path $env:USERPROFILE 'Downloads\HubProxy\jq-1.8.2'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$url = 'https://github.ywyz.tech/https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe'
+curl.exe --fail --continue-at - --output (Join-Path $dir 'jq-windows-amd64.exe') "$url"
 ```
+
+**WSL Ubuntu。** 如果已安装 WSL 和 Ubuntu，先在 PowerShell 运行 `wsl -d Ubuntu` 进入 Ubuntu 终端，再粘贴下面的 Bash 命令。GNU `wget` 会把同一份 Windows 文件保存到 Ubuntu 用户主目录的 `~/Downloads/HubProxy/jq-1.8.2/jq-windows-amd64.exe`。
+
+```bash
+dir="$HOME/Downloads/HubProxy/jq-1.8.2"
+mkdir -p "$dir"
+url='https://github.ywyz.tech/https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe'
+wget -c -P "$dir" "$url"
+```
+
+下载后，在同一 Ubuntu 终端运行 `explorer.exe "$(wslpath -w "$dir")"`，即可从 Windows 文件资源管理器打开这个目录。
+
+## 下载超过 2 GiB 的文件并断点续传
+
+本站默认的匿名下载门槛是 2 GiB。如果用本机 Chrome 或 Edge，先登录本站，再在同一浏览器配置文件的新标签页打开允许的 HubProxy 下载链接。已登录管理页的管理员可以直接打开链接，普通下载账户也可以登录。`winget`、`curl.exe` 和 WSL 里的 `wget` 都不共享浏览器的登录 Cookie。[打开账户页](https://github.ywyz.tech/login)
+
+下面以 `openai/whisper-large-v3` 的 `model.safetensors` 为例。文件约 2.88 GiB，链接固定到一个模型提交，确保续传时仍是同一版本。任选一种方法。命令只需要用户名，密码等工具提示时再输入。
+
+**Windows PowerShell。** 输入本站管理员用户名，等 `curl.exe` 提示后再输入密码并回车。密码输入时不会显示。文件保存到 Windows 用户主目录的 `Downloads\HubProxy\whisper-large-v3-06f233fe\model.safetensors`。
+
+```powershell
+$dir = Join-Path $env:USERPROFILE 'Downloads\HubProxy\whisper-large-v3-06f233fe'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$url = 'https://github.ywyz.tech/https://huggingface.co/openai/whisper-large-v3/resolve/06f233fe06e710322aca913c1bc4249a0d71fce1/model.safetensors'
+$account = Read-Host '本站管理员用户名'
+curl.exe --fail --user "$account" --continue-at - --output (Join-Path $dir 'model.safetensors') "$url"
+```
+
+**WSL Ubuntu。** 在 Ubuntu 终端输入本站管理员用户名。GNU `wget` 的 `--ask-password` 会另行提示密码，输入时也不会显示。文件保存到 Ubuntu 用户主目录的 `~/Downloads/HubProxy/whisper-large-v3-06f233fe/model.safetensors`。
+
+```bash
+dir="$HOME/Downloads/HubProxy/whisper-large-v3-06f233fe"
+mkdir -p "$dir"
+url='https://github.ywyz.tech/https://huggingface.co/openai/whisper-large-v3/resolve/06f233fe06e710322aca913c1bc4249a0d71fce1/model.safetensors'
+read -r -p '本站管理员用户名: ' account
+wget -c -P "$dir" --user="$account" --ask-password "$url"
+```
+
+下载中按 **Ctrl+C** 会留下已写入的部分文件。要接着下载，在同一终端重新运行下载命令即可。如果已关闭终端，重新运行整段命令，保持版本、目录和文件名相同。大文件下载会再次提示输入密码。
+
+`curl.exe --continue-at -` 和 `wget -c` 会按本地文件长度请求剩余字节。本文两个示例地址都支持字节范围请求（HTTP Range）。换用其他链接时，要确认远端仍是同一文件。如果服务器不支持续传，curl 会报错，Wget 可能从头覆盖已有文件。想保留已下载的部分，可先将它移到别处，再重新下载。[curl 续传选项](https://curl.se/docs/manpage.html#-C) · [GNU Wget 下载选项](https://www.gnu.org/software/wget/manual/wget.html#Download-Options)
 
 ## 遇到问题时从哪里查
 
